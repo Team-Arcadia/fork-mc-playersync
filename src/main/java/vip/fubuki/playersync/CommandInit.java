@@ -399,6 +399,10 @@ public class CommandInit {
             ctx.getSource().sendFailure(Component.literal("§cNo matching player"));
             return 0;
         }
+        if (profiles.size() != 1) {
+            ctx.getSource().sendFailure(Component.literal("§cwipe takes exactly one player, the selector matched " + profiles.size()));
+            return 0;
+        }
         UUID uuid = profiles.iterator().next().getId();
         CommandSourceStack src = ctx.getSource();
         final String triggeredBy = src.getTextName();
@@ -479,6 +483,11 @@ public class CommandInit {
 
     private static int runClearOrphansId(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) {
         int id = IntegerArgumentType.getInteger(ctx, "server_id");
+        if (id == JdbcConfig.SERVER_ID.get()) {
+            // Those rows are the players online here right now: their saves need online=1.
+            ctx.getSource().sendFailure(Component.literal("§cCannot clear the rows of this server while it runs"));
+            return 0;
+        }
         CommandSourceStack src = ctx.getSource();
         final String triggeredBy = src.getTextName();
 
