@@ -2,7 +2,6 @@
   "required": true,
   "package": "vip.fubuki.playersync.mixin",
   "compatibilityLevel": "JAVA_21",
-  "refmap": "thirst.refmap.json",
   "mixins": [],
   "client": [],
   "injectors": {

@@ -6,5 +6,8 @@
   "playersync.wrong_entity_status": "你在断线期间死亡。请重新登录以重生。",
   "playersync.died_while_away": "你在断线期间死亡。你的物品在你的尸体中,位于 %s %s %s (%s) 附近。请重新登录。",
   "playersync.died_while_away_at": "你在断线期间死亡,位于 %s %s %s (%s) 附近。请重新登录。",
-  "playersync.corpse_reminder": "你在断线期间死亡:你的尸体位于 %s %s %s (%s) 附近。"
+  "playersync.corpse_reminder": "你在断线期间死亡:你的尸体位于 %s %s %s (%s) 附近。",
+  "playersync.claim_lost": "PlayerSync:另一台服务器正在完成你的存档。请几秒后重新连接。",
+  "playersync.sync_failed": "PlayerSync 无法加载你的数据。数据没有丢失,请重新连接。",
+  "playersync.sync_pending": "正在加载你的数据,请稍候..."
 }
