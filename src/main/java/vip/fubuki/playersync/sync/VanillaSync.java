@@ -3301,34 +3301,42 @@ public class VanillaSync {
 
         List<Object[]> batch = new ArrayList<>();
 
+        // A category this server does not sync is not its to clear either: the corpse holds
+        // the local items, the stored ones belong to the servers that do sync them.
+        final boolean syncInventory = JdbcConfig.SYNC_INVENTORY.get();
+        final boolean syncXp = JdbcConfig.SYNC_XP.get();
+        final boolean syncHealthFood = JdbcConfig.SYNC_HEALTH_FOOD.get();
         String coreSql = "UPDATE " + Tables.playerData()
-                + " SET inventory=?, armor=?, left_hand=?, cursors=?,"
-                + "     xp=?, effects=?, score=?, food_level=?, health=?,"
+                + " SET inventory=COALESCE(?, inventory), armor=COALESCE(?, armor),"
+                + "     left_hand=COALESCE(?, left_hand), cursors=COALESCE(?, cursors),"
+                + "     xp=COALESCE(?, xp), effects=COALESCE(?, effects), score=COALESCE(?, score),"
+                + "     food_level=COALESCE(?, food_level), health=COALESCE(?, health),"
                 + "     advancements=COALESCE(?, advancements),"
                 + "     online=0, last_server=?, logout_started_at=NULL"
                 + " WHERE uuid=? AND " + serverGuard;
         batch.add(new Object[]{coreSql,
-                emptyMap, emptyMap, emptyItem, emptyItem,
-                s.xp(), s.effects(), s.score(), s.foodLevel(), s.health(),
+                syncInventory ? emptyMap : null, syncInventory ? emptyMap : null,
+                syncInventory ? emptyItem : null, syncInventory ? emptyItem : null,
+                syncXp ? s.xp() : null, JdbcConfig.SYNC_EFFECTS.get() ? s.effects() : null, syncXp ? s.score() : null,
+                syncHealthFood ? s.foodLevel() : null, syncHealthFood ? s.health() : null,
                 s.advancements(), serverId,
                 s.uuid(), serverId});
 
-        String curioGuard = "EXISTS (SELECT 1 FROM " + Tables.playerData()
+        String rowGuard = "EXISTS (SELECT 1 FROM " + Tables.playerData()
                 + " WHERE uuid=? AND " + serverGuard + ")";
-        batch.add(new Object[]{
-                "UPDATE " + Tables.curios() + " SET curios_item=? WHERE uuid=? AND " + curioGuard,
-                emptyMap, s.uuid(), s.uuid(), serverId});
-
-        String modDataGuard = "EXISTS (SELECT 1 FROM " + Tables.playerData()
-                + " WHERE uuid=? AND " + serverGuard + ")";
-        batch.add(new Object[]{
-                "UPDATE " + Tables.modPlayerData() + " SET data_value=?"
-                        + " WHERE uuid=? AND mod_id=? AND " + modDataGuard,
-                emptyMap, s.uuid(), "accessories", s.uuid(), serverId});
-        batch.add(new Object[]{
-                "UPDATE " + Tables.modPlayerData() + " SET data_value=?"
-                        + " WHERE uuid=? AND mod_id=? AND " + modDataGuard,
-                emptyMap, s.uuid(), "cosmeticarmor", s.uuid(), serverId});
+        if (JdbcConfig.SYNC_CURIOS.get()) {
+            batch.add(new Object[]{
+                    "UPDATE " + Tables.curios() + " SET curios_item=? WHERE uuid=? AND " + rowGuard,
+                    emptyMap, s.uuid(), s.uuid(), serverId});
+        }
+        String clearModData = "UPDATE " + Tables.modPlayerData() + " SET data_value=?"
+                + " WHERE uuid=? AND mod_id=? AND " + rowGuard;
+        if (JdbcConfig.SYNC_ACCESSORIES.get()) {
+            batch.add(new Object[]{clearModData, emptyMap, s.uuid(), "accessories", s.uuid(), serverId});
+        }
+        if (JdbcConfig.SYNC_COSMETIC_ARMOR.get()) {
+            batch.add(new Object[]{clearModData, emptyMap, s.uuid(), "cosmeticarmor", s.uuid(), serverId});
+        }
 
         // Persistent data is progression, not inventory: a Tombstone player must not lose
         // their knowledge and perks because they disconnected while downed.
