@@ -66,6 +66,9 @@ public final class CrashRecovery {
             } catch (Throwable t) {
                 // NEVER let the hook throw — it would block JVM exit.
                 PlayerSync.LOGGER.error("[crash-recovery] hook failed", t);
+            } finally {
+                // The JVM halts right after the hooks: write out what the flush just logged.
+                SyncLogger.shutdown();
             }
         }, "PlayerSync-shutdown-hook");
         hook.setDaemon(false); // MUST be non-daemon: daemon threads are killed on exit

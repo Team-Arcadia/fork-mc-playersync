@@ -208,8 +208,10 @@ public class PlayerSync {
         // injection in the mixins). Existing `cobblemon` tables in the DB are kept intact
         // for backward compat — they are simply no longer read or written.
 
-        // Create backpack_data table
-        if (ModList.get().isLoaded("sophisticatedbackpacks")) {
+        // Create backpack_data table. Sophisticated Storage items and Refined Storage disks
+        // are stored in it as well, with or without Sophisticated Backpacks installed.
+        if (ModList.get().isLoaded("sophisticatedbackpacks") || ModList.get().isLoaded("sophisticatedstorage")
+                || ModList.get().isLoaded("refinedstorage")) {
             JDBCsetUp.executeUpdate(
                     "CREATE TABLE IF NOT EXISTS `" + dbName + "`.`" + Tables.backpackData() + "` (" +
                             "uuid CHAR(36) NOT NULL, backpack_nbt MEDIUMBLOB, PRIMARY KEY (uuid)" +
@@ -252,12 +254,6 @@ public class PlayerSync {
                         "PRIMARY KEY (`uuid`, `mod_id`)" +
                         ");"
         );
-
-        try {
-            JDBCsetUp.executePreparedUpdate("UPDATE " + Tables.playerData() + " SET online=0 WHERE last_server=? AND online=1", JdbcConfig.SERVER_ID.get());
-        } catch (Exception e) {
-            LOGGER.error("An exception occurred while trying change wrong player-status\n" + e.getMessage());
-        }
 
         // Phase 3: anti-loss infrastructure.
         //   1. Clear orphaned online=1 flags from previous unclean shutdown.

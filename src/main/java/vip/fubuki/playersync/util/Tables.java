@@ -1,5 +1,6 @@
 package vip.fubuki.playersync.util;
 
+import vip.fubuki.playersync.PlayerSync;
 import vip.fubuki.playersync.config.JdbcConfig;
 
 import java.util.regex.Pattern;
@@ -43,6 +44,10 @@ public final class Tables {
         }
         // Validate and cache.
         String validated = VALID_PREFIX.matcher(raw).matches() ? raw : "";
+        if (!validated.equals(raw)) {
+            PlayerSync.LOGGER.error("table_prefix '{}' is not valid (letters, digits and underscores only): "
+                    + "the unprefixed tables are used instead", raw);
+        }
         cachedPrefix = validated;
         cachedRaw = raw;
         return validated;
