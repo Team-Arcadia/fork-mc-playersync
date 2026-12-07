@@ -94,11 +94,10 @@ public class ModCompatSync {
                 try {
                     ItemStack stack = VanillaSync.deserializeAndCreatePlaceholderIfNeeded(entry.getValue());
                     var container = containers.get(slotType);
-                    if (container != null) {
-                        var acc = container.getAccessories();
-                        if (slotIndex < acc.getContainerSize()) {
-                            acc.setItem(slotIndex, stack);
-                        }
+                    if (container != null && slotIndex < container.getAccessories().getContainerSize()) {
+                        container.getAccessories().setItem(slotIndex, stack);
+                    } else {
+                        ModsSupport.returnUnplacedItem(player, stack, "accessories " + compositeKey);
                     }
                 } catch (Exception e) {
                     PlayerSync.LOGGER.error("Error applying Accessories data for key {}", compositeKey, e);

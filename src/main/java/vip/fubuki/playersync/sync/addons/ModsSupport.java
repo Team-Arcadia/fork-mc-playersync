@@ -256,13 +256,30 @@ public class ModsSupport {
     }
 
     /**
+     * Hands back a stored item whose slot does not exist on this server (slot count set
+     * differently, or granted by another worn item that is not counted yet). Every slot was
+     * cleared before the restore, so leaving it out erased it from the next save.
+     */
+    static void returnUnplacedItem(Player player, ItemStack stack, String slot) {
+        if (stack.isEmpty()) return;
+        PlayerSync.LOGGER.warn("No slot {} for player {} on this server: {} goes to their inventory",
+                slot, player.getUUID(), stack);
+        vip.fubuki.playersync.util.SyncLogger.playerEvent(player.getUUID().toString(), "SLOT_MISSING",
+                slot + " not available here, " + stack + " moved to the inventory");
+        player.getInventory().placeItemBackInInventory(stack);
+    }
+
+    /**
      * Batch-fetches storage contents (backpack / Sophisticated Storage / RS2 all share the
      * {@code backpack_data} table) for a list of UUIDs in ONE query. Called from the restore
      * path so a player carrying several containers costs a single round-trip.
      *
      * @return map {uuid -> deserialized CompoundTag}; missing UUIDs are absent from the map
+     * @throws SQLException when the query fails. The caller reads an absent UUID as "no row,
+     *                      keep the local contents", which a failed query must never look like:
+     *                      the stale local copy would then be saved over the stored one.
      */
-    public static java.util.Map<UUID, CompoundTag> prefetchStorageContents(java.util.Collection<UUID> uuids) {
+    public static java.util.Map<UUID, CompoundTag> prefetchStorageContents(java.util.Collection<UUID> uuids) throws SQLException {
         java.util.Map<UUID, CompoundTag> out = new java.util.HashMap<>();
         if (uuids == null || uuids.isEmpty()) return out;
         java.util.List<UUID> unique = new java.util.ArrayList<>(new java.util.LinkedHashSet<>(uuids));
@@ -283,8 +300,6 @@ public class ModsSupport {
                     PlayerSync.LOGGER.warn("[prefetch-storage] failed to parse NBT for {}: {}", uuidStr, e.getMessage());
                 }
             }
-        } catch (Exception e) {
-            PlayerSync.LOGGER.error("[prefetch-storage] batch SELECT failed for {} uuid(s)", unique.size(), e);
         }
         return out;
     }
@@ -787,13 +802,12 @@ public class ModsSupport {
             try {
                 ItemStack stack = VanillaSync.deserializeAndCreatePlaceholderIfNeeded(entry.getValue());
                 ICurioStacksHandler stacksHandler = handler.getCurios().get(slotType);
-                if (stacksHandler != null) {
-                    IDynamicStackHandler stacks = cosmetic
-                            ? stacksHandler.getCosmeticStacks()
-                            : stacksHandler.getStacks();
-                    if (slotIndex < stacks.getSlots()) {
-                        stacks.setStackInSlot(slotIndex, stack);
-                    }
+                IDynamicStackHandler stacks = stacksHandler == null ? null
+                        : cosmetic ? stacksHandler.getCosmeticStacks() : stacksHandler.getStacks();
+                if (stacks != null && slotIndex < stacks.getSlots()) {
+                    stacks.setStackInSlot(slotIndex, stack);
+                } else {
+                    returnUnplacedItem(player, stack, "curios " + compositeKey);
                 }
             } catch (Exception e) {
                 PlayerSync.LOGGER.error("Error applying curios slot {} ({}:{})", compositeKey, slotType, slotIndex, e);
