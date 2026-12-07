@@ -681,15 +681,7 @@ public class VanillaSync {
                     deathPos.ifPresent(pos -> diedWhileAway.put(player_uuid, new DiedWhileAway(pos, System.currentTimeMillis())));
                 }
                 serverPlayer.removeTag("player_synced");
-                ResourceKey<Level> respawnLevel = serverPlayer.getRespawnDimension();
-                BlockPos respawnPos = serverPlayer.getRespawnPosition();
-                if (respawnPos != null) {
-                    ServerLevel level = server.getLevel(respawnLevel);
-                    if (level != null) {
-                        serverPlayer.teleportTo(level, respawnPos.getX(), respawnPos.getY() + 1, respawnPos.getZ(), 0, 0);
-                    }
-                }
-                serverPlayer.setHealth(1);
+                respawnDeadOnJoin(server, serverPlayer);
                 serverPlayer.connection.disconnect(diedWhileAwayMessage(deathPos.orElse(null), corpse, true));
             });
             // online=1 already set by onPlayerLoggedInKickCheck — no duplicate DB write here
@@ -1201,8 +1193,10 @@ public class VanillaSync {
                     }
 
                     // Restore basic attributes
-                    if (JdbcConfig.SYNC_HEALTH_FOOD.get()) {
-                        serverPlayer.setHealth(health <= 0 ? 1 : health);
+                    // health 0 is a row saved from a dead player by a version before 2.3.0:
+                    // its health and hunger are a corpse's, so the local values stay.
+                    if (JdbcConfig.SYNC_HEALTH_FOOD.get() && health > 0) {
+                        serverPlayer.setHealth(health);
                         serverPlayer.getFoodData().setFoodLevel(foodLevel);
                     }
                     if (JdbcConfig.SYNC_XP.get()) {
@@ -1252,7 +1246,8 @@ public class VanillaSync {
                                 try {
                                     CompoundTag effectTag = NbtUtils.snbtToStructure(deserializeString(entry.getValue()));
                                     MobEffectInstance mobEffectInstance = MobEffectInstance.load(effectTag);
-                                    if (mobEffectInstance != null) {
+                                    // Rows written before 2.3.0 can still hold a Revive Me downed effect.
+                                    if (mobEffectInstance != null && !isEndlessEffect(mobEffectInstance)) {
                                         serverPlayer.addEffect(mobEffectInstance);
                                     }
                                 } catch (Exception effectError) {
@@ -1350,6 +1345,31 @@ public class VanillaSync {
         } finally {
             if (lock.isHeldByCurrentThread()) lock.unlock();
         }
+    }
+
+    /**
+     * Respawns a player who logged in dead the way the "Respawn" button does, before they are
+     * asked to log in again. Standing the dead entity back up instead would skip the clone and
+     * respawn events of other mods and keep everything it carries: its effects, the 1 food
+     * and hidden slowness of a Revive Me downed state. Main thread only.
+     */
+    private static void respawnDeadOnJoin(MinecraftServer server, ServerPlayer dead) {
+        try {
+            dead.connection.handleClientCommand(new net.minecraft.network.protocol.game.ServerboundClientCommandPacket(
+                    net.minecraft.network.protocol.game.ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
+            return;
+        } catch (Exception e) {
+            PlayerSync.LOGGER.error("Respawn of player {} who logged in dead failed, moving them to their respawn point instead",
+                    dead.getUUID(), e);
+        }
+        // A respawn handler of another mod threw. Never leave the player dead in their
+        // .dat: they would be kicked again on every login.
+        BlockPos respawnPos = dead.getRespawnPosition();
+        ServerLevel level = respawnPos == null ? null : server.getLevel(dead.getRespawnDimension());
+        if (level != null) {
+            dead.teleportTo(level, respawnPos.getX(), respawnPos.getY() + 1, respawnPos.getZ(), 0, 0);
+        }
+        dead.setHealth(1);
     }
 
     /**
@@ -2909,12 +2929,27 @@ public class VanillaSync {
         return all;
     }
 
+    /**
+     * An effect that never runs out is kept up by something local (a mod's own state, a
+     * command) and is not synced. Revive Me gives its downed effects Integer.MAX_VALUE ticks
+     * instead of the vanilla infinite marker, so both forms count.
+     */
+    private static boolean isEndlessEffect(MobEffectInstance effect) {
+        return effect.isInfiniteDuration() || effect.getDuration() > Integer.MAX_VALUE / 2;
+    }
+
     private static DeferredPlayerSnapshot snapshotPlayerData(Player player) throws Exception {
         String uuid = player.getUUID().toString();
         int XP = getTotalExperience(player);
         int score = player.getScore();
-        int foodLevel = player.getFoodData().getFoodLevel();
-        int health = (int) player.getHealth();
+        // A dead or downed player is saved as a respawn leaves them. What the entity shows is
+        // not theirs to keep: Revive Me pins a downed player to its fallen health and 1 food
+        // under a hidden slowness, and a dead entity carries all of it until it respawns.
+        // Stored as they are, those values would come back on every later login, on every server.
+        final boolean deadOrDowned = player.isDeadOrDying() || isReviveMeFallen(player);
+        int foodLevel = deadOrDowned ? net.minecraft.world.food.FoodConstants.MAX_FOOD : player.getFoodData().getFoodLevel();
+        // Rounded up: a living player never stores 0, which a restore reads as "saved dead".
+        int health = (int) Math.ceil(deadOrDowned ? player.getMaxHealth() : player.getHealth());
 
         // PHASE 18: copy ItemStacks (fast component clone — no NBT serialization yet).
         ItemStack leftHandStack = player.getItemInHand(net.minecraft.world.InteractionHand.OFF_HAND).copy();
@@ -2937,7 +2972,7 @@ public class VanillaSync {
         // saved these stale effects to DB, causing "phantom effects" on the next login
         // (player reconnects alive with effects they should have lost on death).
         Map<Integer, String> effectMap = new HashMap<>();
-        if (!player.isDeadOrDying()) {
+        if (!deadOrDowned) {
             for (Map.Entry<Holder<MobEffect>, MobEffectInstance> entry : player.getActiveEffectsMap().entrySet()) {
                 MobEffectInstance effect = entry.getValue();
                 // FIX: Skip infinite-duration effects. These come from:
@@ -2946,7 +2981,7 @@ public class VanillaSync {
                 // - Other mods that add permanent effects
                 // Syncing these across servers causes phantom effects (player gets
                 // downed-state effects or beacon effects on a server without the source).
-                if (effect.isInfiniteDuration()) continue;
+                if (isEndlessEffect(effect)) continue;
                 Tag effectTag = effect.save();
                 effectMap.put(BuiltInRegistries.MOB_EFFECT.getId(entry.getKey().value()), serialize(effectTag.toString()));
             }
