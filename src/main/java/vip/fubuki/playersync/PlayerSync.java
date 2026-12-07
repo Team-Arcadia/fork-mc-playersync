@@ -108,12 +108,12 @@ public class PlayerSync {
                 "CREATE TABLE IF NOT EXISTS `" + dbName + "`.`" + Tables.playerData() + "` (" +
                         "`uuid` char(36) NOT NULL," +
                         "`inventory` mediumblob," +
-                        "`armor` blob," +
-                        "`advancements` blob," +
+                        "`armor` mediumblob," +
+                        "`advancements` mediumblob," +
                         "`enderchest` mediumblob," +
-                        "`effects` blob," +
-                        "`left_hand` blob," +
-                        "`cursors` blob," +
+                        "`effects` mediumblob," +
+                        "`left_hand` mediumblob," +
+                        "`cursors` mediumblob," +
                         "`xp` int DEFAULT NULL," +
                         "`food_level` int DEFAULT NULL," +
                         "`score` int DEFAULT NULL," +
@@ -137,8 +137,8 @@ public class PlayerSync {
         if (columnCount < 14) {
             JDBCsetUp.executeUpdate(
                     "ALTER TABLE `" + dbName + "`.`" + Tables.playerData() + "` " +
-                            "ADD COLUMN left_hand blob, " +
-                            "ADD COLUMN cursors blob;"
+                            "ADD COLUMN left_hand mediumblob, " +
+                            "ADD COLUMN cursors mediumblob;"
             );
         }
 
@@ -199,7 +199,7 @@ public class PlayerSync {
         if (ModList.get().isLoaded("curios")) {
             JDBCsetUp.executeUpdate(
                     "CREATE TABLE IF NOT EXISTS `" + dbName + "`.`" + Tables.curios() + "` (" +
-                            "uuid CHAR(36) NOT NULL, curios_item BLOB, PRIMARY KEY (uuid)" +
+                            "uuid CHAR(36) NOT NULL, curios_item MEDIUMBLOB, PRIMARY KEY (uuid)" +
                             ")"
             );
         }
@@ -231,19 +231,8 @@ public class PlayerSync {
             }
         }
 
-        // Check and alter the 'advancements' column in player_data if necessary
-        try (JDBCsetUp.QueryResult advColCheck = JDBCsetUp.executePreparedQuery(
-                "SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = 'advancements'",
-                dbName, Tables.playerData())) {
-            ResultSet rsAdvCol = advColCheck.resultSet();
-            if (rsAdvCol.next()) {
-                String dataType = rsAdvCol.getString("DATA_TYPE");
-                if (!"mediumblob".equalsIgnoreCase(dataType)) {
-                    LOGGER.info("Altering player_data table to modify 'advancements' column to MEDIUMBLOB.");
-                    JDBCsetUp.executeUpdate("ALTER TABLE `" + dbName + "`.`" + Tables.playerData() + "` MODIFY COLUMN advancements MEDIUMBLOB", 1);
-                }
-            }
-        }
+        widenBlobColumns(dbName, Tables.playerData());
+        widenBlobColumns(dbName, Tables.curios());
 
         // Create generic mod_player_data table for mod compatibility (Accessories, CosmeticArmor, Aether, etc.)
         JDBCsetUp.executeUpdate(
@@ -273,6 +262,44 @@ public class PlayerSync {
         vip.fubuki.playersync.util.PoolStatsReporter.start();
 
         LOGGER.info("PlayerSync is ready!");
+    }
+
+    /**
+     * Turns the BLOB columns (64 KB) older versions created into MEDIUMBLOB. One heavy item
+     * in the off hand, an armor slot or a curio (a shulker of written books) made the whole
+     * save of that player fail in strict SQL mode, and got truncated without it.
+     * MySQL and MariaDB can only do this with a table copy: writes from the other servers
+     * wait until it ends (about 1 s per 100 MB of table on a local SSD). It runs once, on the
+     * first server that starts with this version; a peer that waited on it finds nothing left.
+     * A failure is logged and the server starts anyway, as it ran before.
+     */
+    private static void widenBlobColumns(String dbName, String table) {
+        String qualified = "`" + dbName + "`.`" + table + "`";
+        try {
+            StringBuilder alter = new StringBuilder();
+            try (JDBCsetUp.QueryResult columns = JDBCsetUp.executePreparedQuery(
+                    "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=? AND TABLE_NAME=? AND DATA_TYPE IN ('tinyblob','blob')",
+                    dbName, table)) {
+                ResultSet rs = columns.resultSet();
+                while (rs.next()) {
+                    alter.append(alter.isEmpty() ? "ALTER TABLE " + qualified + " " : ", ")
+                            .append("MODIFY COLUMN `").append(rs.getString("COLUMN_NAME")).append("` MEDIUMBLOB");
+                }
+            }
+            if (alter.isEmpty()) return;
+
+            LOGGER.warn("[migration] rebuilding {} to widen its BLOB columns to MEDIUMBLOB; other servers' saves wait until it ends: {}", table, alter);
+            long start = System.currentTimeMillis();
+            try (Connection conn = JDBCsetUp.getConnection(false);
+                 Statement st = conn.createStatement()) {
+                // The copy of a large table can outlast jdbc_socket_timeout_seconds.
+                conn.setNetworkTimeout(Runnable::run, 0);
+                st.executeUpdate(alter.toString());
+            }
+            LOGGER.info("[migration] {} widened to MEDIUMBLOB in {} ms", table, System.currentTimeMillis() - start);
+        } catch (SQLException e) {
+            LOGGER.error("[migration] could not widen the BLOB columns of {} to MEDIUMBLOB, items over 64 KB there still fail to save; run the ALTER TABLE by hand, servers stopped", table, e);
+        }
     }
 
     /**

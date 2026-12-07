@@ -4,6 +4,26 @@ All notable changes to **PlayerSync** are documented here.
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **One heavy item could block every save of a player** - the off hand, armor, effects, cursor and Curios columns were `BLOB`, capped at 64 KB. A shulker of written books in the off hand or in a curio slot made each save of that player fail (or got cut off on a database without strict mode). They are now `MEDIUMBLOB`, like the inventory.
+
+### Compatibility notes
+
+- **The first server started with this version rebuilds `player_data` and `curios`** - a one-time `ALTER TABLE`, about a second per 100 MB of table. Saves from the servers already running wait until it ends. The log says when it starts and how long it took. If the database account may not `ALTER`, the error is logged and the server starts as before: run the logged statement by hand, servers stopped.
+
+### Correctifs
+
+- **Un objet très lourd pouvait bloquer toutes les sauvegardes d'un joueur** - les colonnes de la main gauche, de l'armure, des effets, du curseur et de Curios étaient en `BLOB`, limitées à 64 Ko. Une shulker de livres écrits dans la main gauche ou dans un emplacement curio faisait échouer chaque sauvegarde de ce joueur (ou était tronquée sur une base sans mode strict). Elles passent en `MEDIUMBLOB`, comme l'inventaire.
+
+### Notes de compatibilité
+
+- **Le premier serveur démarré avec cette version reconstruit `player_data` et `curios`** - un `ALTER TABLE` unique, environ une seconde par 100 Mo de table. Les sauvegardes des serveurs déjà lancés attendent qu'il finisse. Le log indique le début et la durée. Si le compte de la base n'a pas le droit `ALTER`, l'erreur est loguée et le serveur démarre comme avant : lancer la requête loguée à la main, serveurs arrêtés.
+
+---
+
 ## [2.3.0] - 2026-12-07 (offline deaths, full audit)
 
 ### Fixed
