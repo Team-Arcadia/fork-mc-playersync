@@ -2153,7 +2153,13 @@ public class VanillaSync {
                 PlayerSync.LOGGER.error("Error waiting for shutdown saves", e);
             }
         }
-        JDBCsetUp.executePreparedUpdate("UPDATE " + Tables.serverInfo() + " SET enable=0 WHERE id=?", JdbcConfig.SERVER_ID.get());
+        // Best effort: a database that is down, or was never reached, must not abort the rest
+        // of the stop (executors, pool, log flush) and leave a crash report behind.
+        try {
+            JDBCsetUp.executePreparedUpdate("UPDATE " + Tables.serverInfo() + " SET enable=0 WHERE id=?", JdbcConfig.SERVER_ID.get());
+        } catch (SQLException e) {
+            PlayerSync.LOGGER.warn("Could not mark this server stopped: {}", e.getMessage());
+        }
 
         // Every session ends here — drop the container-storage handles so a restart starts
         // from a clean slate instead of trusting ownership recorded before the shutdown.

@@ -16,7 +16,7 @@ All notable changes to **PlayerSync** are documented here.
 - **A downed logout ignored `[sync_toggles]`** - it cleared the stored inventory, curios, accessories and cosmetic armor even on a server set not to sync them.
 - **Sophisticated Storage and Refined Storage without Sophisticated Backpacks** - the table they share was only created with Backpacks installed, so shulkers and disks never synced.
 - **Admin commands** - `/playersync clearorphans <id>` with this server's own id marked every online player offline, and `wipe` with a selector matching several players wiped the first one. Both are refused.
-- **Small ones** - `kick_message` was never read (it is the duplicate-login kick text when set); crash recovery always reported a clean previous stop; an invalid `table_prefix` fell back to the unprefixed tables in silence; the last `sync.log` lines of an emergency flush could be lost; a save refused for its size left the player flagged online; the `sync_world` warning was logged at every save.
+- **Small ones** - `kick_message` was never read (it is the duplicate-login kick text when set); crash recovery always reported a clean previous stop; an invalid `table_prefix` fell back to the unprefixed tables in silence; the last `sync.log` lines of an emergency flush could be lost; a save refused for its size left the player flagged online; a server stopped while the database was down ended in a crash report; the `sync_world` warning was logged at every save.
 
 ### Compatibility notes
 
@@ -32,7 +32,7 @@ All notable changes to **PlayerSync** are documented here.
 - **Une déconnexion à terre ignorait les `[sync_toggles]`** - elle vidait l'inventaire, les curios, les accessoires et l'armure cosmétique enregistrés, même sur un serveur réglé pour ne pas les synchroniser.
 - **Sophisticated Storage et Refined Storage sans Sophisticated Backpacks** - la table qu'ils partagent n'était créée qu'avec Backpacks installé : shulkers et disques n'étaient jamais synchronisés.
 - **Commandes admin** - `/playersync clearorphans <id>` avec l'id de ce serveur marquait hors ligne tous les joueurs connectés, et `wipe` avec un sélecteur visant plusieurs joueurs effaçait le premier. Les deux sont refusés.
-- **Petits correctifs** - `kick_message` n'était jamais lu (c'est le texte d'expulsion pour double connexion quand il est rempli) ; la reprise après crash annonçait toujours un arrêt propre ; un `table_prefix` invalide retombait sur les tables sans préfixe sans rien dire ; les dernières lignes de `sync.log` d'une sauvegarde d'urgence pouvaient se perdre ; une sauvegarde refusée pour sa taille laissait le joueur marqué en ligne ; l'avertissement `sync_world` était écrit à chaque sauvegarde.
+- **Petits correctifs** - `kick_message` n'était jamais lu (c'est le texte d'expulsion pour double connexion quand il est rempli) ; la reprise après crash annonçait toujours un arrêt propre ; un `table_prefix` invalide retombait sur les tables sans préfixe sans rien dire ; les dernières lignes de `sync.log` d'une sauvegarde d'urgence pouvaient se perdre ; une sauvegarde refusée pour sa taille laissait le joueur marqué en ligne ; un arrêt du serveur avec la base injoignable finissait en rapport de crash ; l'avertissement `sync_world` était écrit à chaque sauvegarde.
 
 ### Notes de compatibilité
 
