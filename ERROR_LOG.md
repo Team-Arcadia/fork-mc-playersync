@@ -4,6 +4,20 @@ Journal des erreurs rencontrées et corrigées. Chaque entrée documente un bug,
 
 ---
 
+## [2026-12-07 13:30] — Offline death came back at 1 HP, 1 food and a hidden slowness
+**Context:** a player reported logging back in after 2 to 3 days next to their bed, with their corpse where they had disconnected, 1 HP, 1 food, slow ever since and no reset of what a death normally resets.
+**Error:** no error logged. The player had been downed by Revive Me, died (disconnect while downed, or timer) and never went through the respawn screen.
+**Root cause:** three parts. `doPlayerJoin` stood a player who logged in dead back up (teleport to the respawn point, `setHealth(1)`, kick) instead of respawning them, so the entity kept Revive Me's downed state: food forced to 1 and `minecraft:slowness:3` hidden with `Integer.MAX_VALUE` ticks. The dead and downed saves (`writeReviveLogoutClearItemsToDB`, `writeNonItemSnapshotToDB`, periodic saves while downed) stored that health, food and effect. And the "skip infinite effects" filter used `isInfiniteDuration()`, which is `duration == -1` only.
+**Fix:** `respawnDeadOnJoin` runs the vanilla respawn (`handleClientCommand(PERFORM_RESPAWN)`) before the kick; `snapshotPlayerData` saves a dead or downed player as a respawn leaves them; `isEndlessEffect` covers both forms on save and restore; a stored health of 0 (row from 2.2.2 or older) no longer overrides the local health and food.
+**Prevention:** never bring a dead player back by editing the entity: go through the vanilla respawn so every mod resets its own state. What a transient state of another mod writes on the entity (health, food, effects) is not player data. When a comment says an API covers a case, open the API: `isInfiniteDuration()` did not cover `Integer.MAX_VALUE`.
+
+## [2026-12-07 13:30] — A failed query read as "no row"
+**Context:** 2.3.0 audit of the join restore.
+**Error:** `prefetchStorageContents` logged the SQL error and returned what it had; the restore then treated every container it had asked for as "no stored row, keep the local contents".
+**Root cause:** absence from the result map meant two things: no row, or no answer. The stale local backpack / shulker / disk contents were adopted and saved over the stored ones at the next save.
+**Fix:** the method throws; the restore fails and the session ends unsynced through `abortUnsyncedSession`.
+**Prevention:** a lookup that can fail must not share its "absent" value with its failure. Same family: `releaseOwnFlag` now leaves the online flag to a logout save that is still pending, and the 15 s wait for that save ends the join instead of restoring.
+
 ## [2026-11-01 12:26] — Corpses full of items deleted by Corpse's force despawn
 **Context:** players on Server1-3 reported dying with Revive Me, then finding no corpse and no items.
 **Error:** no error in any log; the Corpse death file of a forced death (2026-10-30 22:13, Server3) held 35 stacks, the corpse was gone.

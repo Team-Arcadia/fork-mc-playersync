@@ -4,6 +4,42 @@ All notable changes to **PlayerSync** are documented here.
 
 ---
 
+## [2.3.0] - 2026-12-07 (offline deaths, full audit)
+
+### Fixed
+
+- **A player who died while disconnected came back at 1 HP, starving and slowed** - PlayerSync stood the dead player back up at their respawn point instead of respawning them. They kept what Revive Me gives a downed player (1 food, a hidden Slowness IV that never ends), and the save of a dead or downed player stored those values, so they came back at every login on every server. Such a player now gets a real respawn before being asked to log in again (full health and food, no effects, other mods see the respawn), and a dead or downed player is saved as the respawn leaves them.
+- **Effects that never end are no longer synced** - Revive Me's downed effects last `Integer.MAX_VALUE` ticks, which the "infinite" test missed. They are skipped on save and on restore: a player already stuck with the slowness loses it at their next login.
+- **Curios and Accessories items without a slot were erased** - an item stored in a slot this server does not have (different slot count, slot granted by another worn item) was dropped without a word. It goes to the inventory now.
+- **A failed container read looked like "nothing stored"** - when the backpack / shulker / disk query failed during a join, the old local contents were kept, then saved over the stored ones. The join stops and asks for a reconnect instead.
+- **A rejoin could overtake its own logout save** - after 15 s the join restored the old row anyway, and a quick leave could clear the online flag before that save landed. Both wait for the save now.
+- **A downed logout ignored `[sync_toggles]`** - it cleared the stored inventory, curios, accessories and cosmetic armor even on a server set not to sync them.
+- **Sophisticated Storage and Refined Storage without Sophisticated Backpacks** - the table they share was only created with Backpacks installed, so shulkers and disks never synced.
+- **Admin commands** - `/playersync clearorphans <id>` with this server's own id marked every online player offline, and `wipe` with a selector matching several players wiped the first one. Both are refused.
+- **Small ones** - `kick_message` was never read (it is the duplicate-login kick text when set); crash recovery always reported a clean previous stop; an invalid `table_prefix` fell back to the unprefixed tables in silence; the last `sync.log` lines of an emergency flush could be lost; a save refused for its size left the player flagged online; the `sync_world` warning was logged at every save.
+
+### Compatibility notes
+
+- **Rows saved by 2.2.2 or older from a dead player** hold health 0: their health and hunger are ignored at restore, the player keeps what the respawn gave them.
+
+### Correctifs
+
+- **Un joueur mort pendant sa déconnexion revenait à 1 PV, affamé et ralenti** - PlayerSync remettait le joueur mort debout à son point de réapparition au lieu de le faire réapparaître. Il gardait ce que Revive Me donne à un joueur à terre (1 de faim, un Slowness IV caché qui ne finit jamais), et la sauvegarde d'un joueur mort ou à terre enregistrait ces valeurs : elles revenaient à chaque connexion, sur chaque serveur. Ce joueur a maintenant une vraie réapparition avant qu'on lui demande de se reconnecter (vie et faim pleines, aucun effet, les autres mods voient la réapparition), et un joueur mort ou à terre est sauvegardé tel que la réapparition le laisse.
+- **Les effets sans fin ne sont plus synchronisés** - les effets « à terre » de Revive Me durent `Integer.MAX_VALUE` ticks, ce que le test « infini » ne voyait pas. Ils sont ignorés à la sauvegarde et à la restauration : un joueur déjà coincé avec la lenteur la perd à sa prochaine connexion.
+- **Les objets Curios et Accessories sans emplacement étaient effacés** - un objet rangé dans un emplacement que ce serveur n'a pas (nombre d'emplacements différent, emplacement donné par un autre objet porté) disparaissait sans un mot. Il va maintenant dans l'inventaire.
+- **Une lecture de conteneurs en échec passait pour « rien d'enregistré »** - quand la requête des sacs / shulkers / disques échouait pendant une connexion, l'ancien contenu local était gardé, puis sauvegardé par-dessus celui de la base. La connexion s'arrête et demande de se reconnecter.
+- **Une reconnexion pouvait doubler sa propre sauvegarde de déconnexion** - après 15 s d'attente, la connexion restaurait quand même l'ancienne ligne, et un départ rapide pouvait retirer le drapeau « en ligne » avant l'arrivée de cette sauvegarde. Les deux attendent maintenant la sauvegarde.
+- **Une déconnexion à terre ignorait les `[sync_toggles]`** - elle vidait l'inventaire, les curios, les accessoires et l'armure cosmétique enregistrés, même sur un serveur réglé pour ne pas les synchroniser.
+- **Sophisticated Storage et Refined Storage sans Sophisticated Backpacks** - la table qu'ils partagent n'était créée qu'avec Backpacks installé : shulkers et disques n'étaient jamais synchronisés.
+- **Commandes admin** - `/playersync clearorphans <id>` avec l'id de ce serveur marquait hors ligne tous les joueurs connectés, et `wipe` avec un sélecteur visant plusieurs joueurs effaçait le premier. Les deux sont refusés.
+- **Petits correctifs** - `kick_message` n'était jamais lu (c'est le texte d'expulsion pour double connexion quand il est rempli) ; la reprise après crash annonçait toujours un arrêt propre ; un `table_prefix` invalide retombait sur les tables sans préfixe sans rien dire ; les dernières lignes de `sync.log` d'une sauvegarde d'urgence pouvaient se perdre ; une sauvegarde refusée pour sa taille laissait le joueur marqué en ligne ; l'avertissement `sync_world` était écrit à chaque sauvegarde.
+
+### Notes de compatibilité
+
+- **Les lignes enregistrées par la 2.2.2 ou plus ancienne depuis un joueur mort** contiennent une vie à 0 : leur vie et leur faim sont ignorées à la restauration, le joueur garde ce que la réapparition lui a donné.
+
+---
+
 ## [2.2.2] - 2026-11-01 (Revive Me and Corpse audit)
 
 ### Fixed
