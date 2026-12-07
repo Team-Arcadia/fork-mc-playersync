@@ -407,7 +407,7 @@ public class VanillaSync {
                         boolean enable = rs2.getBoolean("enable");
                         if (enable && System.currentTimeMillis() < last_update + 300000L) {
                             serverAlive = 1;
-                            event.getConnection().disconnect(Component.translatableWithFallback("playersync.already_online","You can't join more than one synchronization server at the same time."));
+                            event.getConnection().disconnect(alreadyOnlineMessage());
                             alreadyKicked = 1;
                         } else {
                             JDBCsetUp.executePreparedUpdate("UPDATE " + Tables.serverInfo() + " SET enable=0 WHERE id=?", lastServer);
@@ -488,6 +488,15 @@ public class VanillaSync {
         if (isJoinSessionCurrent(uuid, token)) syncNotCompletedPlayer.remove(uuid);
     }
 
+    /** The duplicate-login kick text: {@code kick_message} when set, the translated default otherwise. */
+    private static Component alreadyOnlineMessage() {
+        String custom = JdbcConfig.KICK_MESSAGE.get();
+        return custom.isBlank()
+                ? Component.translatableWithFallback("playersync.already_online",
+                        "You can't join more than one synchronization server at the same time.")
+                : Component.literal(custom);
+    }
+
     /**
      * Kicks the joining player when their row says they are online on another server whose
      * heartbeat is fresh — the {@code kick_when_already_online} rule, with the same decision
@@ -533,9 +542,7 @@ public class VanillaSync {
                 if (!isJoinSessionCurrent(player_uuid, session)) return;
                 kickedForDuplicateLogin.add(player_uuid);
                 PlayerSync.LOGGER.warn("Kicking player {} - already online on server {}", player_uuid, peer);
-                serverPlayer.connection.disconnect(Component.translatableWithFallback(
-                        "playersync.already_online",
-                        "You can't join more than one synchronization server at the same time."));
+                serverPlayer.connection.disconnect(alreadyOnlineMessage());
             });
             return true;
         } catch (Exception e) {
@@ -609,7 +616,9 @@ public class VanillaSync {
      * @return true when a row was released
      */
     private static boolean releaseOwnFlag(String uuid, boolean clearLogoutMarker) throws SQLException {
-        if (joinSessions.containsKey(uuid)) return false;
+        // A logout save still on its way clears the flag itself, in the same statement as its
+        // data. Clearing it first would let a peer claim the row and read it before that data.
+        if (joinSessions.containsKey(uuid) || pendingLogoutSaves.containsKey(uuid)) return false;
         int serverId = JdbcConfig.SERVER_ID.get();
         int n = JDBCsetUp.executePreparedUpdateRet(
                 "UPDATE " + Tables.playerData() + " SET online=0"
@@ -706,8 +715,16 @@ public class VanillaSync {
                 if (!isJoinSessionCurrent(player_uuid, session)) return;
                 long left = deadline - System.currentTimeMillis();
                 if (left <= 0) {
+                    // The row still holds what that save is about to replace, and the save
+                    // ends by marking the player offline: restoring now would hand out stale
+                    // data to a session whose flags the old save then pulls away.
                     PlayerSync.LOGGER.error("Timeout waiting for pending logout save for player {}", player_uuid);
-                    break;
+                    server.execute(() -> {
+                        if (isJoinSessionCurrent(player_uuid, session)) {
+                            abortUnsyncedSession(serverPlayer, player_uuid, "previous logout save still pending");
+                        }
+                    });
+                    return;
                 }
                 try {
                     pendingSave.get(Math.min(left, 500L), TimeUnit.MILLISECONDS);
@@ -1474,9 +1491,7 @@ public class VanillaSync {
                 // — use the reliable ServerPlayer.connection.disconnect() instead.
                 kickedForDuplicateLogin.add(player_uuid);
                 PlayerSync.LOGGER.warn("Kicking player {} - already online on server {} (cached check)", player_uuid, cached[1]);
-                player.connection.disconnect(Component.translatableWithFallback(
-                        "playersync.already_online",
-                        "You can't join more than one synchronization server at the same time."));
+                player.connection.disconnect(alreadyOnlineMessage());
                 return;
             }
 
@@ -2523,6 +2538,12 @@ public class VanillaSync {
                         PlayerSync.LOGGER.warn("Logout save skipped downstream backpack/SS/RS2 for player {} — core guard blocked",
                                 player_uuid);
                         SyncLogger.saveSkipped(player_uuid, "LOGOUT", "core guard blocked (another server claimed)");
+                        // A save refused here (payload over max_inventory_size_bytes) leaves a
+                        // row that is still ours: peers would see the player online until they
+                        // give up waiting. No-op when another server owns the row.
+                        JDBCsetUp.executePreparedUpdate(
+                                "UPDATE " + Tables.playerData() + " SET online=0, logout_started_at=NULL WHERE uuid=? AND last_server=?",
+                                player_uuid, JdbcConfig.SERVER_ID.get());
                     }
                 } catch (Exception e) {
                     PlayerSync.LOGGER.error("Error saving player {} data on logout", player_uuid, e);
@@ -3401,9 +3422,15 @@ public class VanillaSync {
         return true;
     }
 
+    private static boolean syncWorldWarned;
+
     private static String getSyncWorldForServer() {
         if (!JdbcConfig.SYNC_WORLD.get().isEmpty()) {
-            PlayerSync.LOGGER.warn("Using configuration 'sync_world' on servers is deprecated. Please leave the array empty. Falling back to first entry.");
+            // Called for every snapshot: say it once, not once per player per save.
+            if (!syncWorldWarned) {
+                syncWorldWarned = true;
+                PlayerSync.LOGGER.warn("Using configuration 'sync_world' on servers is deprecated. Please leave the array empty. Falling back to first entry.");
+            }
             return JdbcConfig.SYNC_WORLD.get().getFirst();
         }
 
@@ -3696,6 +3723,8 @@ public class VanillaSync {
                     // death-save: they are item-bearing and belong to the logout-save.
                     boolean persisted = writeNonItemSnapshotToDB(snapshot);
                     if (persisted) {
+                        // The row no longer matches the last periodic snapshot.
+                        lastWrittenSnapshotHash.remove(puuid);
                         long dur = System.currentTimeMillis() - t0;
                         PlayerSync.LOGGER.info("Death-save (non-item) completed for player {} in {}ms", puuid, dur);
                         SyncLogger.saveCompleted(puuid, "DEATH", dur);
