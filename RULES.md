@@ -109,6 +109,7 @@ CHANGELOG.md                 # Bilingual, strict template, most recent on top
 ```bash
 git clone <fork-url> && cd player-sync
 docker compose up -d              # MariaDB + Adminer (localhost:3306 / :8080)
+scripts/test-db.sh start          # or: throwaway MariaDB on 127.0.0.1:3307, no Docker/root (Linux)
 .\gradlew.bat compileJava         # build check
 .\gradlew.bat runServer           # dev dedicated server (configure config/playersync-common.toml)
 ```
