@@ -59,6 +59,19 @@ base {
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
+// Game tests live in their own mod so they never reach the jar nor the client/server dev runs.
+sourceSets {
+    gametest {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+configurations {
+    gametestCompileOnly.extendsFrom compileOnly
+    gametestRuntimeOnly.extendsFrom runtimeOnly
+    gametestImplementation.extendsFrom implementation
+}
+
 
 
 // accessTransformers = project.files('src/main/resources/META-INF/accesstransformer.cfg')
@@ -73,6 +86,9 @@ neoForge {
         "${mod_id}" {
             sourceSet sourceSets.main
         }
+        playersync_tests {
+            sourceSet sourceSets.gametest
+        }
     }
     runs {
         configureEach {
@@ -83,26 +99,32 @@ neoForge {
 
         client {
             client()
+            loadedMods = [mods."${mod_id}"]
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
         server {
             server()
+            loadedMods = [mods."${mod_id}"]
             programArgument '--nogui'
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
         gameTestServer {
             type = "gameTestServer"
+            sourceSet = sourceSets.gametest
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
         data {
             data()
+            loadedMods = [mods."${mod_id}"]
             programArguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
         }
     }
 }
+
+neoForge.addModdingDependenciesTo(sourceSets.gametest)
 
 // Sets up a dependency configuration called 'localRuntime'.
 // This configuration should be used instead of 'runtimeOnly' to declare
