@@ -4,7 +4,7 @@ All notable changes to **PlayerSync** are documented here.
 
 ---
 
-## [Unreleased]
+## [2.3.1] - 2026-12-20 (curio copies, heavy items)
 
 ### Fixed
 
