@@ -42,6 +42,7 @@ Single source of truth for anyone (human or tooling) working on this repository.
   - `player_synced` is stripped at login and means "restored in THIS session"; a session without it never writes.
   - Calling a NeoForge/MC method reflectively: read its body, not just its signature (attachments wrapper bug, ERROR_LOG 2026-10-06). Before relying on an event, check that the loader actually posts it.
   - An uncancelled `LivingDeathEvent` is not a death: Revive Me (`Run_Death_Event_First=true`) posts it for every fall. Decide after the event chain (`server.tell(new TickTask(...))`, then `isDeadOrDying()`); `server.execute` called on the server thread runs inline (ERROR_LOG 2026-11-01).
+  - A slot restore (Curios, Accessories) puts stored items back with the slot mod's own validity test and empties the list of stacks that mod rejected from the .dat: the stored copy replaces them (ERROR_LOG 2026-12-20).
   - Item encoding never throws out of a snapshot: one item must not abort a whole save (`serializeNBT` / `encodeRejectedItem`).
   - Never bring a dead player back by editing the entity (`setHealth`, teleport): run the vanilla respawn (`respawnDeadOnJoin`) so every mod gets its clone and respawn events (ERROR_LOG 2026-12-07).
   - The health, food and effects of a dead or downed player are not player data: `snapshotPlayerData` stores what a respawn gives. Effects that never end (`isEndlessEffect`, including Revive Me's `Integer.MAX_VALUE`) are neither saved nor restored.

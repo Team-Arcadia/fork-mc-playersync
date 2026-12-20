@@ -76,6 +76,9 @@ public class ModCompatSync {
                     accessories.setItem(i, ItemStack.EMPTY);
                 }
             }
+            // Stacks of the .dat whose slot is gone or shrank, waiting to be handed out on the
+            // next tick: the stored copy replaces them.
+            ModsSupport.discardPendingStacks(cap.getHolder(), null, "invalidStacks", player, "accessories");
 
             if (accessoriesData == null || accessoriesData.length() <= 2) return;
 

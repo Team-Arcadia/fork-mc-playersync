@@ -257,16 +257,46 @@ public class ModsSupport {
 
     /**
      * Hands back a stored item whose slot does not exist on this server (slot count set
-     * differently, or granted by another worn item that is not counted yet). Every slot was
-     * cleared before the restore, so leaving it out erased it from the next save.
+     * differently, or granted by another worn item that is not counted yet) or no longer
+     * accepts it (slot tags changed by a datapack). Every slot was cleared before the
+     * restore, so leaving it out erased it from the next save.
      */
     static void returnUnplacedItem(Player player, ItemStack stack, String slot) {
         if (stack.isEmpty()) return;
-        PlayerSync.LOGGER.warn("No slot {} for player {} on this server: {} goes to their inventory",
+        PlayerSync.LOGGER.warn("Slot {} of player {} is missing or refuses {} on this server: it goes to their inventory",
                 slot, player.getUUID(), stack);
         vip.fubuki.playersync.util.SyncLogger.playerEvent(player.getUUID().toString(), "SLOT_MISSING",
-                slot + " not available here, " + stack + " moved to the inventory");
+                slot + " missing or refusing the item here, " + stack + " moved to the inventory");
         player.getInventory().placeItemBackInInventory(stack);
+    }
+
+    /**
+     * Empties the list of stacks a slot mod rejected while loading the .dat and still has to
+     * hand to the player. The list is internal to the mod, hence the field names: when they
+     * no longer resolve, the restore goes on and only the warning is left.
+     *
+     * @param holderField field of {@code owner} holding the list, or {@code null} when the
+     *                    list is a field of {@code owner} itself
+     */
+    static void discardPendingStacks(Object owner, String holderField, String listField, Player player, String mod) {
+        try {
+            Object holder = owner;
+            if (holderField != null) {
+                java.lang.reflect.Field f = owner.getClass().getDeclaredField(holderField);
+                f.setAccessible(true);
+                holder = f.get(owner);
+            }
+            java.lang.reflect.Field f = holder.getClass().getDeclaredField(listField);
+            f.setAccessible(true);
+            List<?> pending = (List<?>) f.get(holder);
+            if (pending.isEmpty()) return;
+            vip.fubuki.playersync.util.SyncLogger.playerEvent(player.getUUID().toString(), "STALE_SLOT_ITEMS",
+                    mod + " rejected " + pending + " from the local file, dropped: the stored slots replace them");
+            pending.clear();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            PlayerSync.LOGGER.warn("Could not clear the {} stacks rejected from the local file of player {}: they may be handed out on top of the restored ones ({})",
+                    mod, player.getUUID(), e.toString());
+        }
     }
 
     /**
@@ -782,6 +812,10 @@ public class ModsSupport {
                 cos.setStackInSlot(i, ItemStack.EMPTY);
             }
         }
+        // Curios loads the .dat copy first and queues the stacks it no longer accepts, to
+        // hand them to the player on the next tick. The stored copy replaces that load, so
+        // the queued ones are duplicates of it.
+        discardPendingStacks(handler, "curioInventory", "invalidStacks", player, "curios");
 
         if (curiosData == null || curiosData.length() <= 2) return;
 
@@ -804,7 +838,11 @@ public class ModsSupport {
                 ICurioStacksHandler stacksHandler = handler.getCurios().get(slotType);
                 IDynamicStackHandler stacks = stacksHandler == null ? null
                         : cosmetic ? stacksHandler.getCosmeticStacks() : stacksHandler.getStacks();
-                if (stacks != null && slotIndex < stacks.getSlots()) {
+                // Same test as Curios' own load, which checks cosmetic stacks against the
+                // functional handler. A stack restored where its tag no longer allows it is
+                // pulled out by Curios on the next login and handed out on top of the stored one.
+                if (stacks != null && slotIndex < stacks.getSlots()
+                        && stacksHandler.getStacks().isItemValid(slotIndex, stack)) {
                     stacks.setStackInSlot(slotIndex, stack);
                 } else {
                     returnUnplacedItem(player, stack, "curios " + compositeKey);

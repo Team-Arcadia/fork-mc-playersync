@@ -4,6 +4,13 @@ Journal des erreurs rencontrées et corrigées. Chaque entrée documente un bug,
 
 ---
 
+## [2026-12-20 19:30] — A curio refused by its slot came back once more at every login
+**Context:** ticket #553: one new `artifacts:crystal_heart` in the inventory at every login. Hundreds of players held one of seven Artifacts charms in the Curios `belt` slot after Reliquified Artifacts moved them from the `curios:belt` tag to `charm`.
+**Error:** no error logged. Each login added one copy to the inventory while the slot still held the item.
+**Root cause:** Curios loads the .dat curios through `DynamicStackHandler.isItemValid` and queues the refused stacks (`CurioInventory.invalidStacks`), handed to the player at the end of the next tick. `applyCuriosFromData` then cleared the slots and put the stored copy back with `setStackInSlot`, which checks nothing. The .dat copy reached the inventory, the stored one sat in the refused slot, and both were saved at logout. Accessories queues the same way (`AccessoriesHolderImpl.invalidStacks`) for a slot that is gone or smaller, so the stored copy sent to the inventory by `returnUnplacedItem` came with the local one once.
+**Fix:** the stored stack goes through `isItemValid` of the functional handler (what Curios' own load uses, cosmetics included) and to `returnUnplacedItem` when refused; after the slots are cleared, `discardPendingStacks` empties the pending list of Curios and Accessories by reflection, with a warning if the field no longer resolves. Covered by the `CuriosRestoreTests` game test (`runGameTestServer`), which fails with either half removed.
+**Prevention:** a restore that replaces what another mod loaded must also cancel what that mod queued from the replaced data. Put stored items back with the checks the mod applies on its own load; a raw `setStackInSlot` can leave an item where the mod will pull it out again.
+
 ## [2026-12-07 13:30] — Offline death came back at 1 HP, 1 food and a hidden slowness
 **Context:** a player reported logging back in after 2 to 3 days next to their bed, with their corpse where they had disconnected, 1 HP, 1 food, slow ever since and no reset of what a death normally resets.
 **Error:** no error logged. The player had been downed by Revive Me, died (disconnect while downed, or timer) and never went through the respawn screen.

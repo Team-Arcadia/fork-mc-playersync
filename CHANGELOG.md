@@ -8,18 +8,22 @@ All notable changes to **PlayerSync** are documented here.
 
 ### Fixed
 
+- **A curio worn in a slot that stopped accepting it was copied at every login** - when a mod or datapack takes an item out of a slot's tag (Reliquified Artifacts moves seven Artifacts charms from `belt` to `charm`), Curios hands the local copy to the player, and PlayerSync put the stored copy back in the slot: one more item per login. The stored item now goes to the inventory when its slot refuses it, and the local copy Curios was about to hand out is dropped, since the stored one replaces it. The same local copy is dropped for Curios and Accessories items whose slot is gone or smaller.
 - **One heavy item could block every save of a player** - the off hand, armor, effects, cursor and Curios columns were `BLOB`, capped at 64 KB. A shulker of written books in the off hand or in a curio slot made each save of that player fail (or got cut off on a database without strict mode). They are now `MEDIUMBLOB`, like the inventory.
 
 ### Compatibility notes
 
+- **Copies already handed out stay** - PlayerSync cannot tell them from the real item.
 - **The first server started with this version rebuilds `player_data` and `curios`** - a one-time `ALTER TABLE`, about a second per 100 MB of table. Saves from the servers already running wait until it ends. The log says when it starts and how long it took. If the database account may not `ALTER`, the error is logged and the server starts as before: run the logged statement by hand, servers stopped.
 
 ### Correctifs
 
+- **Un curio porté dans un emplacement qui ne l'accepte plus était copié à chaque connexion** - quand un mod ou un datapack retire un objet de l'étiquette d'un emplacement (Reliquified Artifacts fait passer sept charmes d'Artifacts de `belt` à `charm`), Curios donne la copie locale au joueur, et PlayerSync remettait la copie enregistrée dans l'emplacement : un objet de plus par connexion. L'objet enregistré va maintenant dans l'inventaire quand son emplacement le refuse, et la copie locale que Curios allait donner est abandonnée, puisque celle de la base la remplace. La même copie locale est abandonnée pour les objets Curios et Accessories dont l'emplacement a disparu ou rétréci.
 - **Un objet très lourd pouvait bloquer toutes les sauvegardes d'un joueur** - les colonnes de la main gauche, de l'armure, des effets, du curseur et de Curios étaient en `BLOB`, limitées à 64 Ko. Une shulker de livres écrits dans la main gauche ou dans un emplacement curio faisait échouer chaque sauvegarde de ce joueur (ou était tronquée sur une base sans mode strict). Elles passent en `MEDIUMBLOB`, comme l'inventaire.
 
 ### Notes de compatibilité
 
+- **Les copies déjà données restent** - PlayerSync ne peut pas les distinguer de l'objet d'origine.
 - **Le premier serveur démarré avec cette version reconstruit `player_data` et `curios`** - un `ALTER TABLE` unique, environ une seconde par 100 Mo de table. Les sauvegardes des serveurs déjà lancés attendent qu'il finisse. Le log indique le début et la durée. Si le compte de la base n'a pas le droit `ALTER`, l'erreur est loguée et le serveur démarre comme avant : lancer la requête loguée à la main, serveurs arrêtés.
 
 ---
