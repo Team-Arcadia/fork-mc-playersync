@@ -4,6 +4,28 @@ All notable changes to **PlayerSync** are documented here.
 
 ---
 
+## [2.3.2] - 2026-12-30 (containers of other mods)
+
+### Fixed
+
+- **Backpacks and chests registered by another mod lost their contents between servers** - Botania adds its own Sophisticated backpacks, chests and barrels. PlayerSync only knew the ones whose id starts with `sophisticatedbackpacks` or `sophisticatedstorage`, so the item followed the player and looked empty on the next server. They are recognised by their class now.
+- **Storage boats and minecarts carried as items** - the contents of the storage inside a Sophisticated Storage in Motion boat or minecart were not synchronised either.
+
+### Compatibility notes
+
+- **Nothing to migrate** - contents stay in the world where the container was last filled until its owner joins that server and is saved with this version. From then on they follow.
+
+### Correctifs
+
+- **Les sacs et coffres ajoutés par un autre mod perdaient leur contenu entre les serveurs** - Botania ajoute ses propres sacs, coffres et tonneaux Sophisticated. PlayerSync ne connaissait que ceux dont l'identifiant commence par `sophisticatedbackpacks` ou `sophisticatedstorage` : l'objet suivait le joueur et paraissait vide sur le serveur suivant. Ils sont maintenant reconnus par leur classe.
+- **Bateaux et wagonnets de stockage portés en objet** - le contenu du stockage placé dans un bateau ou un wagonnet de Sophisticated Storage in Motion n'était pas synchronisé non plus.
+
+### Notes de compatibilité
+
+- **Rien à migrer** - le contenu reste dans le monde où le conteneur a été rempli en dernier, jusqu'à ce que son propriétaire rejoigne ce serveur et soit sauvegardé avec cette version. Ensuite il le suit.
+
+---
+
 ## [2.3.1] - 2026-12-20 (curio copies, heavy items)
 
 ### Fixed
