@@ -692,11 +692,9 @@ public class ModsSupport {
         }
     }
 
+    /** Tested on the class: other mods (Botania) register backpacks of their own under their namespace. */
     private static boolean isBackpackItem(ItemStack stack) {
-        if (stack == null || stack.isEmpty()) return false;
-        net.minecraft.resources.ResourceLocation loc =
-                net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
-        return loc != null && loc.getNamespace().equals("sophisticatedbackpacks");
+        return stack != null && stack.getItem() instanceof net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackItem;
     }
 
     /**
@@ -916,7 +914,8 @@ public class ModsSupport {
         forEachCarriedStack(player, stack -> restoreSingleSophisticatedStorageItem(playerUuid, stack));
     }
 
-    private static void restoreSingleSophisticatedStorageItem(String playerUuid, ItemStack stack) {
+    private static void restoreSingleSophisticatedStorageItem(String playerUuid, ItemStack carried) {
+        ItemStack stack = unwrapMovingStorage(carried);
         if (!isSophisticatedStorageItem(stack)) return;
 
         try {
@@ -1019,16 +1018,24 @@ public class ModsSupport {
         }
     }
 
-    /** Checks if an item comes from the Sophisticated Storage mod. */
+    /**
+     * Tested on the class: other mods (Botania) register chests and barrels of their own under
+     * their namespace. Tanks are left out, their contents are components of the item.
+     */
     private static boolean isSophisticatedStorageItem(ItemStack stack) {
-        try {
-            if (stack == null || stack.isEmpty()) return false;
-            net.minecraft.resources.ResourceLocation loc =
-                    net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
-            return loc != null && loc.getNamespace().equals("sophisticatedstorage");
-        } catch (Exception e) {
-            return false;
-        }
+        return stack != null && stack.getItem() instanceof net.p3pp3rf1y.sophisticatedstorage.item.StorageBlockItem;
+    }
+
+    /**
+     * The storage carried by a Storage in Motion boat or minecart: once picked up, its contents
+     * are in {@code ItemContentsStorage} under the UUID of that inner stack. Any other stack is
+     * returned as is.
+     */
+    private static ItemStack unwrapMovingStorage(ItemStack stack) {
+        if (!ModList.get().isLoaded("sophisticatedstorageinmotion")) return stack;
+        return stack.getItem() instanceof net.p3pp3rf1y.sophisticatedstorageinmotion.item.MovingStorageItem
+                ? net.p3pp3rf1y.sophisticatedstorageinmotion.item.MovingStorageItem.getStorageItem(stack)
+                : stack;
     }
 
     /**
@@ -1039,7 +1046,8 @@ public class ModsSupport {
         List<UUID> uuids = new ArrayList<>();
         if (!ModList.get().isLoaded("sophisticatedstorage")) return uuids;
         try {
-            forEachCarriedStack(player, stack -> {
+            forEachCarriedStack(player, carried -> {
+                ItemStack stack = unwrapMovingStorage(carried);
                 if (!isSophisticatedStorageItem(stack)) return;
                 ssContentsUuid(stack).ifPresent(uuids::add);
             });

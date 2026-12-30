@@ -4,6 +4,13 @@ Journal des erreurs rencontrées et corrigées. Chaque entrée documente un bug,
 
 ---
 
+## [2026-12-30 12:00] — Botania backpacks and chests looked empty on the next server
+**Context:** compatibility check of the Arcadia V2 mod list after Botania (Revived) was added. It registers `BackpackItem`, `ChestBlockItem` and `BarrelBlockItem` instances of its own.
+**Error:** no error logged. `snapshotBackpackData` and `snapshotSSData` returned nothing for these items; only the UUID travelled with the inventory.
+**Root cause:** `isBackpackItem` and `isSophisticatedStorageItem` compared the namespace of the item id with `sophisticatedbackpacks` / `sophisticatedstorage`. The Storage in Motion boats and minecarts hold their storage in a component, so they were skipped for the same reason.
+**Fix:** both tests use the class of the item (`BackpackItem`, `StorageBlockItem`); `unwrapMovingStorage` reads the storage carried by a boat or a minecart. A game test registers a backpack under another namespace.
+**Prevention:** recognise a container by its class or by the component that holds its UUID, never by its namespace. When a mod is added to the network, look for classes that extend or instantiate the containers PlayerSync knows.
+
 ## [2026-12-20 19:30] — A curio refused by its slot came back once more at every login
 **Context:** ticket #553: one new `artifacts:crystal_heart` in the inventory at every login. Hundreds of players held one of seven Artifacts charms in the Curios `belt` slot after Reliquified Artifacts moved them from the `curios:belt` tag to `charm`.
 **Error:** no error logged. Each login added one copy to the inventory while the slot still held the item.
